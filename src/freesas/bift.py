@@ -13,11 +13,11 @@ Many thanks to Pierre Paleo for the auto-alpha guess
 __authors__ = ["Jérôme Kieffer", "Jesse Hopkins"]
 __license__ = "MIT"
 __copyright__ = "2020-2026, ESRF"
-__date__ = "06/02/2026"
+__date__ = "10/12/2026"
 
 import logging
 from math import log
-
+import numpy
 from scipy.optimize import minimize
 
 from ._bift import BIFT
@@ -60,9 +60,12 @@ def auto_bift(
     assert data.shape[1] == 3  # enforce q, I, err
     use_wisdom = False
     data = data[slice(start_point, end_point)]
-    q, intenisty, err = data.T
+    # Remove data with I=δI=0
+    mask = numpy.logical_or(data[:,1]!=0, data[:,2]!=0)
+    data = data[mask]
+    q, intensity, err = data.T
     npt = min(npt, q.size)  # no chance for oversampling !
-    bo = BIFT(q, intenisty, err, fit_background)  # this is the bift object
+    bo = BIFT(q, intensity, err, fit_background)  # this is the bift object
     if Dmax is None:
         # Try to get a reasonable guess from Rg
         try:
