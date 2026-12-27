@@ -163,6 +163,30 @@ class TestAutoRg(unittest.TestCase):
         rt = calc_Rambo_Tainer(data, guinier)
         self.assertIsNotNone(rt, "Rambo-Tainer invariants are actually calculated")
 
+    def test_autorg_sigma(self):
+        """The uncertainties are the ones of the weighted linear fit over the Guinier region"""
+        data = create_synthetic_data(R0=4, I0=100)
+        q, intensity, _ = data.T
+        sigma = 0.01 * intensity
+        rng = numpy.random.default_rng(0)
+        data = numpy.vstack((q, rng.normal(intensity, sigma), sigma)).T
+        result = autoRg(data)
+        q, intensity, sigma = data[result.start_point : result.end_point + 1].T
+        (slope, intercept), cov = numpy.polyfit(
+            q**2, numpy.log(intensity), 1, w=intensity / sigma, cov="unscaled"
+        )
+        self.assertAlmostEqual(result.Rg, sqrt(-3 * slope), 5, "Rg matches")
+        self.assertAlmostEqual(
+            result.sigma_Rg,
+            1.5 * sqrt(cov[0, 0]) / result.Rg,
+            5,
+            "sigma_Rg matches",
+        )
+        self.assertAlmostEqual(result.I0, numpy.exp(intercept), 5, "I0 matches")
+        self.assertAlmostEqual(
+            result.sigma_I0, result.I0 * sqrt(cov[1, 1]), 5, "sigma_I0 matches"
+        )
+
     def test_auto_gpa_with_outlier(self):
         if "outlier_position" not in self.extra_arg:
             raise unittest.SkipTest("No outlier position to test")
@@ -258,6 +282,27 @@ class TestFit(unittest.TestCase):
         self.assertAlmostEqual(
             fit_result.slope, -0.5, 5, "Intercept fits wihtin 4(?) digits"
         )
+
+    def test_sigma(self):
+        """Tests that the uncertainties on the slope and the intercept match those from numpy"""
+        size = 100
+        rng = numpy.random.default_rng(0)
+        x = numpy.linspace(0, 1, size)
+        for noise in (1.0, 1e-2, 1e-4):
+            yerr = noise * rng.uniform(0.5, 1.5, size)
+            y = rng.normal(5 - 2 * x, yerr)
+            fit_result = linear_fit(x, y, yerr**-2)
+            _, cov = numpy.polyfit(x, y, 1, w=1 / yerr, cov="unscaled")
+            sigma_slope, sigma_intercept = numpy.sqrt(numpy.diag(cov))
+            self.assertAlmostEqual(
+                fit_result.sigma_slope / sigma_slope, 1, 5, "sigma_slope matches"
+            )
+            self.assertAlmostEqual(
+                fit_result.sigma_intercept / sigma_intercept,
+                1,
+                5,
+                "sigma_intercept matches",
+            )
 
     def test_random(self):
         """
@@ -420,12 +465,14 @@ def suite():
     testSuite = unittest.TestSuite()
     testSuite.addTest(TestAutoRg("test_atsas"))
     testSuite.addTest(TestAutoRg("test_synthetic"))
+    testSuite.addTest(TestAutoRg("test_autorg_sigma"))
     for outlier_position in range(3):
         testSuite.addTest(
             TestAutoRg("test_auto_gpa_with_outlier", outlier_position=outlier_position)
         )
     testSuite.addTest(TestFit("test_linear_fit_static"))
     testSuite.addTest(TestFit("test_linspace"))
+    testSuite.addTest(TestFit("test_sigma"))
     testSuite.addTest(TestDataCuration("test_curate_data_BM29_bsa"))
     testSuite.addTest(TestDataCuration("test_curate_synthetic_data"))
     for negative_point_index in range(3):

@@ -123,21 +123,18 @@ cdef int weighted_linear_fit(DTYPE_t[::1] datax,
                         in the array fit_mv at the given position 
     """
     cdef: 
-        int i, size
-        DTYPE_t one_y, one_x, one_xy, one_xx, one_w, sigma_uxx, sigma_uxy, sigma_uyy
-        DTYPE_t sigma_wy, sigma_wx, sigma_wxx, sigma_wxy, sigma_w, sigma_ux, sigma_uy
-        DTYPE_t intercept, slope, xmean, ymean, ssxx, ssxy, ssyy, s, sigma_intercept, sigma_slope, xmean2
-        DTYPE_t detA, reduced_chi_sqr
+        int i
+        DTYPE_t one_y, one_x, one_w
+        DTYPE_t sigma_wy, sigma_wx, sigma_wxx, sigma_wxy, sigma_w
+        DTYPE_t intercept, slope, sigma_intercept, sigma_slope
+        DTYPE_t detA
 
-    intercept = slope = xmean = ymean = ssxx = ssyy = ssxy = s = sigma_intercept = sigma_slope = 0.0 
-    sigma_uxx = sigma_wy = sigma_wx = sigma_wxy = sigma_wxx = xmean2 = sigma_w = 0.0 
-    sigma_uyy = sigma_uy = sigma_ux = sigma_uxy = 0.0
+    sigma_wy = sigma_wx = sigma_wxy = sigma_wxx = sigma_w = 0.0
 
 # There should be a python function performing the sanitization
 #     assert fit_mv.shape[0] >= position, "There is enough room for storing results"
 #     assert fit_mv.shape[1] >= 8, "There is enough room for storing results"
-    size = data_end - data_start
-#     assert size > 2, "data range size should be >2"
+#     assert data_end - data_start > 2, "data range size should be >2"
 
     for i in range(data_start, data_end):
         one_w = weight[i]
@@ -148,11 +145,6 @@ cdef int weighted_linear_fit(DTYPE_t[::1] datax,
         sigma_wx += one_w * one_x
         sigma_wxy += one_w * one_x * one_y
         sigma_wxx += one_w * one_x * one_x
-        sigma_uxx += one_x * one_x
-        sigma_uxy += one_x * one_y
-        sigma_uy += one_y
-        sigma_ux += one_x
-        sigma_uyy += one_y * one_y
     
     detA = sigma_wx * sigma_wx - sigma_w * sigma_wxx
 
@@ -160,14 +152,9 @@ cdef int weighted_linear_fit(DTYPE_t[::1] datax,
         # x = [-sigma_wxx*sigma_wy + sigma_wx*sigma_wxy,-sigma_wx*sigma_wy+sigma_w*sigma_wxy]/detA
         intercept = (-sigma_wxx * sigma_wy + sigma_wx * sigma_wxy) / detA
         slope = (+sigma_wx * sigma_wy - sigma_w * sigma_wxy) / detA
-        xmean = sigma_ux / size
-        ymean = sigma_uy / size
-        xmean2 = xmean * xmean
-        ssxx = sigma_uxx - size * xmean2 # *xmean
-        ssyy = sigma_uyy - size * ymean * ymean
-        s = sqrt((ssyy + slope * slope * ssxx) / (size - 2))
-        sigma_intercept = sqrt(s * (1.0 / size + xmean2 / ssxx))
-        sigma_slope = sqrt(s / ssxx)
+        # diagonal of the covariance matrix, considering weight = 1/yerr²
+        sigma_intercept = sqrt(-sigma_wxx / detA)
+        sigma_slope = sqrt(-sigma_w / detA)
         # xopt = (intercept, slope)
         # dx = (sigma_intercept, sigma_slope)
         # Returns results: intercept, sigma_intercept, slope, sigma_slope
@@ -1160,29 +1147,13 @@ def autoRg(sasm):
             # except:
             #     rger = rger1
 
-            try:
-                idx = qualities.argmax()
-                #rg = fit_array[:,4][qualities>qualities[idx]-.1].mean()
-                
-                rg = sqrt(-3. * fit_array[idx, 4])
-                dber = fit_array[:, 5][qualities > qualities[idx] - .1].std()
-                rger = 0.5 * sqrt(3. / rg) * dber
-                i0 = exp(fit_array[idx, 6])
-                #i0 = fit_array[:,6][qualities>qualities[idx]-.1].mean()
-                daer = fit_array[:, 7][qualities > qualities[idx] - .1].std()
-                i0er = i0 * daer
-                idx_min = int(fit_array[idx, 0])
-                idx_max = int(fit_array[idx, 0] + fit_array[idx, 1] - 1.0)
-                idx_min_corr = numpy.argmin(numpy.absolute(sasm[:, 0] - fit_array[idx, 3]))
-                idx_max_corr = numpy.argmin(numpy.absolute(sasm[:, 0] - fit_array[idx, 4]))
-            except:
-                idx = qualities.argmax()
-                rg = sqrt(-3. * fit_array[idx, 4])
-                rger = 0.5 * sqrt(-3. / fit_array[idx, 4]) * fit_array[idx, 5]
-                i0 = exp(fit_array[idx, 6])
-                i0er = i0 * fit_array[idx, 7]
-                idx_min = int(fit_array[idx, 0])
-                idx_max = int(fit_array[idx, 0] + fit_array[idx, 1] - 1.0)
+            idx = qualities.argmax()
+            rg = sqrt(-3. * fit_array[idx, 4])
+            rger = 0.5 * sqrt(-3. / fit_array[idx, 4]) * fit_array[idx, 5]
+            i0 = exp(fit_array[idx, 6])
+            i0er = i0 * fit_array[idx, 7]
+            idx_min = int(fit_array[idx, 0])
+            idx_max = int(fit_array[idx, 0] + fit_array[idx, 1] - 1.0)
             quality = qualities[idx]
         else:
           
