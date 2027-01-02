@@ -1,6 +1,11 @@
 Change-log
 ##########
 
+FreeSAS v2026.12.0 (unreleased)
+===============================
+- Fix the uncertainties on Rg and I(0) of the Guinier fit, now derived from the weighted linear fit
+- As these uncertainties are used for region selection (``free_rg``) and averaging (``free_guinier``), Rg and I(0) may change too
+
 FreeSAS v2026.10.0 07/10/2026
 =============================
 - BIFT: extra parameter to fit a constant background
